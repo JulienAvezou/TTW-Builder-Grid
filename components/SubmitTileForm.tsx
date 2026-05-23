@@ -4,8 +4,6 @@ import { FormEvent, useState } from "react";
 import { Check, Clipboard, Linkedin, Loader2, Share2 } from "lucide-react";
 import type { Tile, TileSubmission, TileTag } from "@/types/tile";
 
-const shareText =
-  "I just claimed a spot on the Toronto Tech Week Builder Grid — a living internet wall of builders, startups, and projects.";
 const tags: TileTag[] = [
   "",
   "AI",
@@ -26,9 +24,14 @@ const initialForm: TileSubmission = {
   profile_url: "",
   building: "",
   tag: "",
+  nickname: "",
 };
 
-export default function SubmitTileForm() {
+type SubmitTileFormProps = {
+  onTileCreated: (tile: Tile) => void;
+};
+
+export default function SubmitTileForm({ onTileCreated }: SubmitTileFormProps) {
   const [form, setForm] = useState<TileSubmission>(initialForm);
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">(
     "idle",
@@ -64,11 +67,15 @@ export default function SubmitTileForm() {
     setStatus("success");
     setMessage(`You claimed a ${data.tile.rarity} tile on the Builder Grid.`);
     setForm(initialForm);
-    window.builderGridAddTile?.(data.tile);
+    onTileCreated(data.tile);
   }
 
   async function copyShareText() {
-    await navigator.clipboard.writeText(shareText);
+    if (!createdTile) {
+      return;
+    }
+
+    await navigator.clipboard.writeText(buildShareText(createdTile));
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   }
@@ -93,6 +100,16 @@ export default function SubmitTileForm() {
         </div>
 
         <form className="space-y-3" onSubmit={submitTile}>
+          <input
+            type="text"
+            name="nickname"
+            tabIndex={-1}
+            autoComplete="off"
+            value={form.nickname}
+            onChange={(event) => updateField("nickname", event.target.value)}
+            className="hidden"
+            aria-hidden="true"
+          />
           <TextField
             id="claim-name"
             label="Name"
@@ -172,6 +189,7 @@ export default function SubmitTileForm() {
             <p className="font-mono font-black uppercase">{message}</p>
             {createdTile ? (
               <div className="mt-3 flex flex-col gap-2">
+                <p className="text-sm leading-5">{buildShareText(createdTile)}</p>
                 <button
                   type="button"
                   onClick={copyShareText}
@@ -198,6 +216,10 @@ export default function SubmitTileForm() {
       </div>
     </aside>
   );
+}
+
+function buildShareText(tile: Tile) {
+  return `I just claimed a ${tile.rarity} tile for ${tile.company_name} on the Toronto Tech Week Builder Grid — a living internet wall of builders, startups, and projects.`;
 }
 
 type TextFieldProps = {

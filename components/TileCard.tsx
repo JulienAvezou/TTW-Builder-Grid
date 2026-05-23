@@ -1,6 +1,7 @@
 "use client";
 
-import { KeyboardEvent, useState } from "react";
+import { KeyboardEvent, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import clsx from "clsx";
 import { ExternalLink, Star, X } from "lucide-react";
 import type { Tile } from "@/types/tile";
@@ -10,11 +11,56 @@ type TileCardProps = {
 };
 
 export default function TileCard({ tile }: TileCardProps) {
+  const tileRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [desktopPosition, setDesktopPosition] = useState<DesktopPosition | null>(null);
   const isLegendary = tile.rarity === "legendary";
   const isLarge = tile.rarity === "large";
   const showLabel = tile.width >= 2 || tile.height >= 2;
   const websiteHost = getWebsiteHost(tile.website_url);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    function updatePosition() {
+      const rect = tileRef.current?.getBoundingClientRect();
+      if (!rect) {
+        return;
+      }
+
+      const popoverWidth = 288;
+      const popoverHeightEstimate = 210;
+      const margin = 16;
+      const left = Math.min(
+        Math.max(rect.left + rect.width / 2, popoverWidth / 2 + margin),
+        window.innerWidth - popoverWidth / 2 - margin,
+      );
+      const shouldPlaceAbove =
+        rect.bottom + popoverHeightEstimate + margin > window.innerHeight;
+
+      setDesktopPosition({
+        left,
+        top: shouldPlaceAbove ? rect.top - 10 : rect.bottom + 10,
+        placement: shouldPlaceAbove ? "above" : "below",
+      });
+    }
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open]);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Enter" || event.key === " ") {
@@ -25,6 +71,7 @@ export default function TileCard({ tile }: TileCardProps) {
 
   return (
     <div
+      ref={tileRef}
       role="button"
       tabIndex={0}
       onClick={() => setOpen((current) => !current)}
@@ -65,46 +112,117 @@ export default function TileCard({ tile }: TileCardProps) {
         </span>
       ) : null}
       <div
-        className={clsx(
-          "absolute left-1/2 top-full z-30 mt-2 w-72 -translate-x-1/2 border-2 border-white bg-black p-3 text-white shadow-legendary",
-          open ? "block" : "pointer-events-none hidden group-hover:block group-focus:block",
-        )}
+        className="absolute left-1/2 top-full z-30 mt-2 hidden w-72 -translate-x-1/2 border-2 border-white bg-black p-3 text-white shadow-legendary md:group-hover:block md:group-focus:block"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="mb-2 flex items-center justify-between gap-3 font-mono text-[10px] uppercase tracking-[.14em] text-zinc-400">
-          <span>{tile.rarity}</span>
-          <button
-            type="button"
-            aria-label="Close tile details"
-            className={clsx("pointer-events-auto", open ? "block" : "hidden")}
-            onClick={() => setOpen(false)}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-        <p className="font-mono text-base font-black uppercase leading-tight">
-          {tile.company_name}
-        </p>
-        <p className="mt-1 text-sm text-zinc-300">{tile.name}</p>
-        <a
-          href={tile.website_url}
-          target="_blank"
-          rel="noreferrer"
-          className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1 break-all font-mono text-xs uppercase text-[#00ffa3] underline decoration-dotted underline-offset-4"
-        >
-          {websiteHost}
-          <ExternalLink className="h-3 w-3 shrink-0" />
-        </a>
-        {tile.building ? (
-          <p className="mt-3 text-sm leading-5 text-zinc-100">{tile.building}</p>
-        ) : null}
-        {tile.tag ? (
-          <span className="mt-3 inline-flex border border-zinc-600 px-2 py-1 font-mono text-[10px] uppercase tracking-[.12em] text-zinc-300">
-            {tile.tag}
-          </span>
-        ) : null}
+        <TileDetails
+          tile={tile}
+          websiteHost={websiteHost}
+          open={open}
+          onClose={() => setOpen(false)}
+        />
       </div>
+      {mounted && open
+        ? createPortal(
+            <>
+              <div
+                className="fixed inset-0 z-[100] md:hidden"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setOpen(false);
+                }}
+              >
+                <div className="absolute inset-0 bg-black/75" />
+                <div
+                  className="absolute inset-x-0 bottom-0 max-h-[72vh] overflow-y-auto border-t-2 border-white bg-black p-5 text-white shadow-legendary"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <TileDetails
+                    tile={tile}
+                    websiteHost={websiteHost}
+                    open={open}
+                    onClose={() => setOpen(false)}
+                  />
+                </div>
+              </div>
+              {desktopPosition ? (
+                <div
+                  className="fixed z-[100] hidden w-72 border-2 border-white bg-black p-3 text-white shadow-legendary md:block"
+                  style={{
+                    left: desktopPosition.left,
+                    top: desktopPosition.top,
+                    transform:
+                      desktopPosition.placement === "above"
+                        ? "translate(-50%, -100%)"
+                        : "translateX(-50%)",
+                  }}
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <TileDetails
+                    tile={tile}
+                    websiteHost={websiteHost}
+                    open={open}
+                    onClose={() => setOpen(false)}
+                  />
+                </div>
+              ) : null}
+            </>,
+            document.body,
+          )
+        : null}
     </div>
+  );
+}
+
+type DesktopPosition = {
+  left: number;
+  top: number;
+  placement: "above" | "below";
+};
+
+type TileDetailsProps = {
+  tile: Tile;
+  websiteHost: string;
+  open: boolean;
+  onClose: () => void;
+};
+
+function TileDetails({ tile, websiteHost, open, onClose }: TileDetailsProps) {
+  return (
+    <>
+      <div className="mb-2 flex items-center justify-between gap-3 font-mono text-[10px] uppercase tracking-[.14em] text-zinc-400">
+        <span>{tile.rarity}</span>
+        <button
+          type="button"
+          aria-label="Close tile details"
+          className={clsx("pointer-events-auto", open ? "block" : "hidden")}
+          onClick={onClose}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <p className="font-mono text-base font-black uppercase leading-tight">
+        {tile.company_name}
+      </p>
+      <p className="mt-1 text-sm text-zinc-300">{tile.name}</p>
+      <a
+        href={tile.website_url}
+        target="_blank"
+        rel="noreferrer"
+        className="pointer-events-auto mt-2 inline-flex max-w-full items-center gap-1 break-all font-mono text-xs uppercase text-[#00ffa3] underline decoration-dotted underline-offset-4"
+      >
+        {websiteHost}
+        <ExternalLink className="h-3 w-3 shrink-0" />
+      </a>
+      {tile.building ? (
+        <p className="mt-3 text-sm leading-5 text-zinc-100">{tile.building}</p>
+      ) : null}
+      {tile.tag ? (
+        <span className="mt-3 inline-flex border border-zinc-600 px-2 py-1 font-mono text-[10px] uppercase tracking-[.12em] text-zinc-300">
+          {tile.tag}
+        </span>
+      ) : null}
+    </>
   );
 }
 

@@ -18,6 +18,10 @@ type ValidationResult =
   | { ok: false; error: string };
 
 export function validateSubmission(input: Partial<TileSubmission>): ValidationResult {
+  if (typeof input.nickname === "string" && input.nickname.trim()) {
+    return { ok: false, error: "Please try again." };
+  }
+
   const name = sanitizeText(input.name, 80);
   const companyName = sanitizeText(input.company_name, 100);
   const websiteUrl = normalizeUrl(input.website_url);
@@ -48,6 +52,16 @@ export function validateSubmission(input: Partial<TileSubmission>): ValidationRe
       tag,
     },
   };
+}
+
+export function normalizeWebsiteHostname(value: string) {
+  const normalizedUrl = normalizeUrl(value);
+
+  try {
+    return new URL(normalizedUrl).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "";
+  }
 }
 
 export function sanitizeText(value: unknown, maxLength = 160) {

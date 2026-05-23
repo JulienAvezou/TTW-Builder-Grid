@@ -19,6 +19,7 @@ export type TileSubmission = {
   profile_url: string;
   building: string;
   tag: TileTag;
+  nickname?: string;
 };
 
 export type Tile = TileSubmission & {
